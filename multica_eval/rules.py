@@ -99,7 +99,7 @@ RULES = {
         Rule(
             "trace_task", "Q13 任务时间与交付回执", "trace_task.sql",
             ("agent_task_queue", "agent"),
-            "按工作区和任务 ID 查看当前状态、失败原因、评论回执及有限的完成摘要，供人工复核。",
+            "按任务 ID 查看当前状态、失败原因、评论回执及有限的完成摘要，供人工复核。",
             "detail", "task",
         ),
         Rule(

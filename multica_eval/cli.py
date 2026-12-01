@@ -26,10 +26,10 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("rules", help="列出诊断规则和证据说明")
     scan = commands.add_parser("scan", help="只读扫描 PostgreSQL，生成诊断目录")
     scan.add_argument("--rules", nargs="+", choices=[*RULES, "all", "trace"],
-                      default=["inventory"], help="默认 inventory；all 含时间窗规则；trace 需 task-id")
-    scan.add_argument("--workspace", help="工作区 UUID")
-    scan.add_argument("--start", help="窗口起点，带时区")
-    scan.add_argument("--end", help="窗口终点，不包含，带时区")
+                      default=["all"], help="默认 all，执行盘点和全部批量诊断。trace 需 --task-id")
+    scan.add_argument("--workspace", help="可选，只扫描指定工作区。默认扫描所有可见工作区")
+    scan.add_argument("--start", help="可选，含起点，带时区。默认无时间下限")
+    scan.add_argument("--end", help="可选，不含终点，带时区。默认无时间上限")
     scan.add_argument("--task-id", help="需要复核的任务 UUID")
     scan.add_argument("--out", required=True, type=Path, help="新建输出目录")
     for command, description in [
@@ -65,17 +65,20 @@ def _review_queue(directory: Path) -> None:
     with explicit.open(encoding="utf-8") as src, (directory / "skill_review.csv").open(
         "x", encoding="utf-8", newline=""
     ) as out:
-        writer = csv.DictWriter(out, fieldnames=SKILL_COLUMNS)
+        writer = csv.DictWriter(out, fieldnames=(*SKILL_COLUMNS, "workspace_id"))
         writer.writeheader()
         for line in src:
             row = json.loads(line)
             writer.writerow({"opportunity_id": row["input_task_id"], "skill": row["requested_skill_id"],
-                             "selection_mode": "explicit"})
+                             "selection_mode": "explicit", "workspace_id": row["workspace_id"]})
 
 
 def _report(directory: Path, result: dict) -> None:
     (directory / "summary.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    lines = ["# Multica 执行诊断", "", "行数是各规则的输出规模，单位随规则而异。候选需回到对应 task、评论或工具序号复核。",
+    scope = result["workspace_id"] or "全部可见工作区"
+    window = f"[{result['start_at'] or '无下限'}, {result['end_at'] or '无上限'})"
+    lines = ["# Multica 执行诊断", "", f"工作区：{scope}。时间窗口：{window}。",
+             "", "行数是各规则的输出规模，单位随规则而异。候选需回到对应 task、评论或工具序号复核。",
              "", "| 规则 | 状态 | 行数 | 证据与判读 |", "|---|---|---:|---|"]
     for rule in result["rules"]:
         rows = rule["rows"] if rule["rows"] is not None else "—"

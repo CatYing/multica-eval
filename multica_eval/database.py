@@ -12,9 +12,7 @@ from uuid import UUID
 from .rules import RULES, Rule
 
 
-def _timestamp(value: datetime | str | None, label: str) -> datetime:
-    if value is None:
-        raise ValueError(f"缺少 {label}。")
+def _timestamp(value: datetime | str, label: str) -> datetime:
     try:
         stamp = value if isinstance(value, datetime) else datetime.fromisoformat(
             value[:-1] + "+00:00" if value.endswith("Z") else value
@@ -111,15 +109,20 @@ def run_database(
     rules = [RULES[key] for key in dict.fromkeys(sections)]
     scopes = {rule.scope for rule in rules}
     params: dict[str, Any] = {}
+    selected_workspace = _uuid(workspace_id, "workspace_id") if workspace_id is not None else None
+    start = _timestamp(start_at, "start_at") if start_at is not None else None
+    end = _timestamp(end_at, "end_at") if end_at is not None else None
+    if start is not None and end is not None and end <= start:
+        raise ValueError("end_at 必须晚于 start_at。")
     if scopes - {"inventory"}:
-        params["workspace_id"] = _uuid(workspace_id, "workspace_id")
+        params["workspace_id"] = selected_workspace
     if "task" in scopes:
         params["task_id"] = _uuid(task_id, "task_id")
     if "window" in scopes:
-        params["start_at"] = _timestamp(start_at, "start_at")
-        params["end_at"] = _timestamp(end_at, "end_at")
-        if params["end_at"] <= params["start_at"]:
-            raise ValueError("end_at 必须晚于 start_at。")
+        # PostgreSQL's unbounded timestamp values keep the half-open predicates
+        # and their treatment of NULL event timestamps identical in both modes.
+        params["start_at"] = start or "-infinity"
+        params["end_at"] = end or "infinity"
 
     if not output_dir.is_dir():
         raise ValueError("数据库输出目录必须为已创建的暂存目录。")
@@ -172,9 +175,10 @@ def run_database(
         code = exc.sqlstate or type(exc).__name__
         raise RuntimeError(f"PostgreSQL 事务未完成（{code}）。请核对连接及只读权限。") from None
     return {
-        "workspace_id": str(params["workspace_id"]) if "workspace_id" in params else None,
-        "start_at": params["start_at"].isoformat() if "start_at" in params else None,
-        "end_at": params["end_at"].isoformat() if "end_at" in params else None,
+        "workspace_scope": "single" if selected_workspace is not None else "all",
+        "workspace_id": str(selected_workspace) if selected_workspace is not None else None,
+        "start_at": start.isoformat() if start is not None and "window" in scopes else None,
+        "end_at": end.isoformat() if end is not None and "window" in scopes else None,
         "task_id": str(params["task_id"]) if "task_id" in params else None,
         "isolation": "repeatable read, read only",
         "rules": results,
