@@ -3,7 +3,7 @@
 -- reported token 是已上报的消耗；NULL=无用量行。只对每个 child_id 加总 child 消耗。
 -- 链中前一个 child 可成为下一个 parent；父子两侧的 token 不可跨行相加。
 WITH retry_edges AS (
-    SELECT c.id AS child_id, c.parent_task_id AS parent_id,
+    SELECT a.workspace_id, c.id AS child_id, c.parent_task_id AS parent_id,
            c.issue_id, c.chat_session_id, c.squad_id, c.agent_id,
            c.runtime_id, c.attempt AS child_attempt, p.attempt AS parent_attempt,
            p.max_attempts, c.created_at AS child_created_at,
@@ -15,7 +15,7 @@ WITH retry_edges AS (
     FROM agent_task_queue c
     JOIN agent a ON a.id = c.agent_id
     JOIN agent_task_queue p ON p.id = c.parent_task_id AND p.agent_id = c.agent_id
-    WHERE a.workspace_id = %(workspace_id)s::uuid
+    WHERE (%(workspace_id)s::uuid IS NULL OR a.workspace_id = %(workspace_id)s::uuid)
       AND c.created_at >= %(start_at)s::timestamptz
       AND c.created_at < %(end_at)s::timestamptz
 ), relevant_tasks AS (
@@ -32,7 +32,7 @@ WITH retry_edges AS (
     JOIN relevant_tasks r ON r.id = u.task_id
     GROUP BY u.task_id
 )
-SELECT e.issue_id, e.chat_session_id, e.squad_id, e.agent_id, e.runtime_id,
+SELECT e.workspace_id, e.issue_id, e.chat_session_id, e.squad_id, e.agent_id, e.runtime_id,
        e.parent_id, e.parent_attempt, e.parent_status, e.parent_reason,
        e.child_id, e.child_attempt, e.child_status, e.child_reason,
        e.child_created_at, e.force_fresh_session,

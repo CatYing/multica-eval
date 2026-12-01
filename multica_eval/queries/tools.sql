@@ -2,11 +2,13 @@
 -- 时间窗按任务创建时间。覆盖带 issue 或 chat_session 的已结束任务。
 -- 序号用于定位证据，不能换算工具耗时。
 WITH cohort AS (
-    SELECT t.id, t.issue_id, t.chat_session_id, t.agent_id
+    SELECT COALESCE(i.workspace_id, cs.workspace_id) AS workspace_id,
+           t.id, t.issue_id, t.chat_session_id, t.agent_id
     FROM agent_task_queue t
     LEFT JOIN issue i ON i.id = t.issue_id
     LEFT JOIN chat_session cs ON cs.id = t.chat_session_id
-    WHERE COALESCE(i.workspace_id, cs.workspace_id) = %(workspace_id)s::uuid
+    WHERE COALESCE(i.workspace_id, cs.workspace_id) IS NOT NULL
+      AND (%(workspace_id)s::uuid IS NULL OR COALESCE(i.workspace_id, cs.workspace_id) = %(workspace_id)s::uuid)
       AND t.created_at >= %(start_at)s::timestamptz
       AND t.created_at < %(end_at)s::timestamptz
       AND t.completed_at IS NOT NULL
@@ -65,7 +67,7 @@ WITH cohort AS (
     GROUP BY task_id, tool, input, observed_output, streak
     HAVING count(*) >= 3
 )
-SELECT c.issue_id, c.chat_session_id, c.agent_id, f.*,
+SELECT c.workspace_id, c.issue_id, c.chat_session_id, c.agent_id, f.*,
        f.call_seqs[3] AS review_call_seq
 FROM findings f JOIN cohort c ON c.id = f.task_id
 ORDER BY f.same_calls DESC, f.task_id, f.call_seqs[1];

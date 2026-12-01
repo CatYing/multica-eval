@@ -2,7 +2,7 @@
 -- on its parent. The child assignment is inferred from its first, immediate,
 -- commentless task. The task goal must still be reviewed on both issues.
 WITH created_children AS (
-    SELECT child.id AS child_issue, child.parent_issue_id AS parent_issue,
+    SELECT child.workspace_id, child.id AS child_issue, child.parent_issue_id AS parent_issue,
            child.created_at AS child_created_at, lead.id AS leader_task,
            lead.agent_id AS leader_agent, lead.squad_id
     FROM issue AS child
@@ -12,7 +12,7 @@ WITH created_children AS (
                                  AND lead.issue_id = parent.id
                                  AND lead.agent_id = child.creator_id
                                  AND lead.is_leader_task
-    WHERE child.workspace_id = %(workspace_id)s::uuid
+    WHERE (%(workspace_id)s::uuid IS NULL OR child.workspace_id = %(workspace_id)s::uuid)
       AND child.created_at >= %(start_at)s::timestamptz
       AND child.created_at < %(end_at)s::timestamptz
       AND child.origin_type = 'agent_create' AND child.creator_type = 'agent'
@@ -32,7 +32,7 @@ WITH created_children AS (
       AND t.created_at BETWEEN c.child_created_at AND c.child_created_at + interval '1 minute'
       AND t.started_at < %(end_at)s::timestamptz
 )
-SELECT f.parent_issue, f.child_issue, f.squad_id, f.leader_task, f.worker_agent,
+SELECT f.workspace_id, f.parent_issue, f.child_issue, f.squad_id, f.leader_task, f.worker_agent,
        c.id AS mention_comment, mt.id AS parent_mention_task, f.child_task,
        mt.started_at AS parent_work_start, f.child_start,
        CASE WHEN mt.completed_at < %(end_at)s::timestamptz
@@ -41,7 +41,7 @@ SELECT f.parent_issue, f.child_issue, f.squad_id, f.leader_task, f.worker_agent,
                    least(mt.completed_at, f.child_end) - greatest(mt.started_at, f.child_start)))
        END AS observed_overlap_s
 FROM first_child_task AS f
-JOIN comment AS c ON c.issue_id = f.parent_issue AND c.source_task_id = f.leader_task
+JOIN comment AS c ON c.workspace_id = f.workspace_id AND c.issue_id = f.parent_issue AND c.source_task_id = f.leader_task
                  AND c.author_type = 'agent' AND c.author_id = f.leader_agent
 JOIN agent_task_queue AS mt ON mt.issue_id = f.parent_issue AND mt.agent_id = f.worker_agent
                            AND mt.trigger_comment_id = c.id
