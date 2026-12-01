@@ -1,0 +1,22 @@
+{
+  "repositories": [
+    {
+      "issue": "US-42",
+      "repo": "api",
+      "path": "../checkouts/api",
+      "base": null,
+      "agent": null,
+      "target_parent": null,
+      "landed": null
+    },
+    {
+      "issue": "US-42",
+      "repo": "sdk",
+      "path": "../checkouts/sdk",
+      "base": null,
+      "agent": null,
+      "target_parent": null,
+      "landed": null
+    }
+  ]
+}

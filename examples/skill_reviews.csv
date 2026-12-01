@@ -1,0 +1,5 @@
+opportunity_id,skill,version,selection_mode,applicable,available,selected,first_pass,final_pass
+case-1,make-report,v1,natural,true,true,true,false,true
+case-2,make-report,v1,natural,true,true,false,,
+case-3,make-report,v1,explicit,true,true,true,true,true
+case-4,make-report,v1,explicit,true,,unknown,,
