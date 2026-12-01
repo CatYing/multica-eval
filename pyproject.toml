@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "multica-eval"
+version = "0.1.0"
+description = "Read-only Multica execution diagnostics and offline outcome evaluation"
+readme = "README.md"
+requires-python = ">=3.9"
+
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.1,<4"]
+
+[project.scripts]
+multica-eval = "multica_eval.cli:main"
+
+[tool.setuptools]
+packages = ["multica_eval"]
+
+[tool.setuptools.package-data]
+multica_eval = ["queries/*.sql"]
