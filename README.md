@@ -22,25 +22,33 @@ python -m pip download --only-binary=:all: -d wheelhouse 'psycopg[binary]>=3.1,<
 python -m pip install --no-index --find-links wheelhouse 'psycopg[binary]>=3.1,<4'
 ```
 
-连接可使用已有的 PGSERVICE 或 PGHOST、PGPORT、PGDATABASE、PGUSER、.pgpass，也支持通过环境变量 MULTICA_DATABASE_URL 指定连接。以下命令在当前目录下生成结果。将 WS 和 TASK 设置为实际 UUID。每次扫描需使用新的输出目录。
+连接可使用已有的 `PGSERVICE` 或 `PGHOST`、`PGPORT`、`PGDATABASE`、`PGUSER`、`.pgpass`，也可通过环境变量 `MULTICA_DATABASE_URL` 指定连接。配置只读连接后，执行一次全量扫描：
 
 ```bash
 export PGSERVICE=my_multica_readonly
+python -m multica_eval scan --out runs/full
+```
+
+默认扫描当前数据库账号能看到的所有工作区及全部历史时间，执行表结构盘点和 12 项批量诊断。每次运行使用一个新的输出目录。规则按数据集整体执行，工作区标识保留在每条诊断记录中。同名技能的分母、扩展汇总和 E2E 前后会话配对都在各自工作区内计算。
+
+需要缩小范围或查看具体任务时再加参数：
+
+```bash
 python -m multica_eval scan --rules inventory --out runs/schema
 
-python -m multica_eval scan --workspace "$WS" \
+python -m multica_eval scan \
   --start '2026-11-01T00:00:00+08:00' --end '2026-12-01T00:00:00+08:00' \
   --rules coverage double delivery skill tools explicit --out runs/first
 
-python -m multica_eval scan --workspace "$WS" --task-id "$TASK" \
+python -m multica_eval scan --task-id "$TASK" \
   --rules trace --out runs/one-task
 ```
 
-用 `--rules all` 执行盘点和全部窗口规则。查询共用只读、可重复读快照，通过服务端游标流式输出；窗口为左闭右开，各规则的时间锚点写在 SQL 内。窗口限制所选事件，查询时的最新 PR/任务状态可能晚于窗口。盘点清单展示当前 search_path 可解析的表及物理列。上游实际绑定表是 agent_skill；有些内网文档称 agent_skill_bindings，应按部署核对。
+可选的 `--workspace UUID` 只筛选一个工作区。`--start` 和 `--end` 支持单独使用，窗口含起点、不含终点。所有查询共用一个 PostgreSQL 只读可重复读快照，通过服务端游标流式输出。各规则的时间锚点写在 SQL 内。窗口限定所选事件，PR 或任务状态取快照时的值。盘点清单展示当前 search_path 可解析的表及物理列。上游实际绑定表是 agent_skill，有些内网文档称 agent_skill_bindings，应按部署核对。
 
 ## 输出和判读
 
-- `report.md` 供人浏览；`summary.json` 保存窗口、规则状态、输出行数和缺表/查询错误。每个成功规则有一个同名 JSONL，即使为空也会生成文件。不同规则的行数单位不同。
+- 先读 `report.md` 和 `summary.json`，核对扫描范围、规则状态、输出行数和缺表/查询错误。`workspace_scope: "all"` 表示全工作区，`start_at` / `end_at` 为 null 表示该端无限制。每个成功规则有一个同名 JSONL。盘点记录按表输出，其余记录带有 `workspace_id`。不同规则的行数单位不同。
 - `explicit` 成功时还生成 `skill_review.csv`。每行是“根输入批次 × 被点名技能”；把表复制到工作目录，核实版本、适用性、执行和验收结果后运行 `skill-rates`。空标签为未知。
 - `trace` 会导出指定任务的工具输入、错误及部分输出。结果仅写入本地目录；默认的 runs/ 已加入 .gitignore。仓库中的 examples/ 均为合成样例。
 - 命令退出码：0 为完成（允许部分规则因缺表而跳过），2 为参数、依赖、连接或文件等错误，3 为单项查询报错或全部规则跳过；后者仍保留报告。
